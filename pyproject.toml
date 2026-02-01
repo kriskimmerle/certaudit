@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "certaudit"
+version = "1.0.0"
+description = "SSL/TLS Certificate Analyzer — audit TLS posture, certificate health, and cipher strength"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.7"
+authors = [
+    {name = "Kris Kimmerle", email = "kris@kriskimmerle.com"},
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.7",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: System :: Networking :: Monitoring",
+    "Topic :: Utilities",
+]
+keywords = ["ssl", "tls", "certificate", "security", "audit", "cli"]
+
+[project.urls]
+Homepage = "https://github.com/kriskimmerle/certaudit"
+Repository = "https://github.com/kriskimmerle/certaudit"
+Issues = "https://github.com/kriskimmerle/certaudit/issues"
+
+[project.scripts]
+certaudit = "certaudit:main"
