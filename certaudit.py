@@ -72,11 +72,23 @@ if NO_COLOR:
 
 # ── TLS Probing ────────────────────────────────────────────────────────────
 
-def probe_tls(hostname, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT):
-    """Probe a host's TLS configuration and return audit data."""
+def probe_tls(hostname, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT, sni_hostname=None):
+    """Probe a host's TLS configuration and return audit data.
+    
+    Args:
+        hostname: IP or hostname to connect to
+        port: TCP port (default 443)
+        timeout: Connection timeout in seconds
+        sni_hostname: SNI hostname to send (default: same as hostname)
+                     Useful for testing multi-domain certificates
+    """
+    # Use provided SNI name or default to connection hostname
+    sni_name = sni_hostname or hostname
+    
     result = {
         "hostname": hostname,
         "port": port,
+        "sni_hostname": sni_name,
         "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "certificate": None,
         "chain": [],
@@ -90,7 +102,7 @@ def probe_tls(hostname, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT):
         ctx = ssl.create_default_context()
 
         with socket.create_connection((hostname, port), timeout=timeout) as sock:
-            with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+            with ctx.wrap_socket(sock, server_hostname=sni_name) as ssock:
                 # Protocol version
                 result["protocol"] = ssock.version()
 
@@ -117,10 +129,10 @@ def probe_tls(hostname, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT):
     except ssl.SSLCertVerificationError as e:
         result["error"] = f"Certificate verification failed: {e}"
         # Still try to get cert info with verification disabled
-        _probe_unverified(result, hostname, port, timeout)
+        _probe_unverified(result, hostname, port, timeout, sni_name)
     except ssl.SSLError as e:
         result["error"] = f"SSL error: {e}"
-        _probe_unverified(result, hostname, port, timeout)
+        _probe_unverified(result, hostname, port, timeout, sni_name)
     except socket.gaierror:
         result["error"] = f"DNS resolution failed for {hostname}"
     except socket.timeout:
@@ -133,14 +145,15 @@ def probe_tls(hostname, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT):
     return result
 
 
-def _probe_unverified(result, hostname, port, timeout):
+def _probe_unverified(result, hostname, port, timeout, sni_hostname=None):
     """Probe without verification to still extract cert details."""
+    sni_name = sni_hostname or hostname
     try:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         with socket.create_connection((hostname, port), timeout=timeout) as sock:
-            with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+            with ctx.wrap_socket(sock, server_hostname=sni_name) as ssock:
                 result["protocol"] = ssock.version()
                 cipher_info = ssock.cipher()
                 if cipher_info:
@@ -252,8 +265,9 @@ def _format_dn(dn_tuple):
 
 # ── Protocol Probing ──────────────────────────────────────────────────────
 
-def probe_protocols(hostname, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT):
+def probe_protocols(hostname, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT, sni_hostname=None):
     """Check which TLS protocol versions are supported."""
+    sni_name = sni_hostname or hostname
     supported = {}
 
     def _try_version(name, min_ver, max_ver, verify=True):
@@ -268,7 +282,7 @@ def probe_protocols(hostname, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT):
             else:
                 ctx.load_default_certs()
             with socket.create_connection((hostname, port), timeout=timeout) as sock:
-                with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+                with ctx.wrap_socket(sock, server_hostname=sni_name) as ssock:
                     return True
         except (ssl.SSLError, OSError, ValueError):
             return False
@@ -773,6 +787,9 @@ def main():
                         help=f"Certificate expiry warning threshold in days (default: {DEFAULT_EXPIRY_WARNING_DAYS})")
     parser.add_argument("--protocols", "-p", action="store_true",
                         help="Test supported protocol versions (slower, makes multiple connections)")
+    parser.add_argument("--sni", metavar="HOSTNAME",
+                        help="SNI hostname to send (default: same as connection host). "
+                             "Useful for testing multi-domain certificates or IP-based connections")
     parser.add_argument("--version", action="version", version=f"certaudit {__version__}")
 
     args = parser.parse_args()
@@ -811,12 +828,12 @@ def main():
         hostname, port = parse_host(host_str)
 
         # Main probe
-        result = probe_tls(hostname, port, args.timeout)
+        result = probe_tls(hostname, port, args.timeout, args.sni)
 
         # Protocol probe (optional)
         protocols = None
         if args.protocols:
-            protocols = probe_protocols(hostname, port, args.timeout)
+            protocols = probe_protocols(hostname, port, args.timeout, args.sni)
 
         # Grade
         grading = grade_result(result, protocols)
